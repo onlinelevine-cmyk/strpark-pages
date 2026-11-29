@@ -101,6 +101,44 @@
   .masthead-brand{display:flex;align-items:center;}
   .brand-footer{display:none;align-items:center;gap:14px;margin-top:26px;padding:14px 4px 0;border-top:1px solid var(--gray-line);font-size:12px;color:var(--gray-mid);}
   .brand-footer img{max-height:40px;max-width:160px;object-fit:contain;}
+
+  /* ---------- Audit log ---------- */
+  .au-filters{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-bottom:14px;}
+  .au-filters label{display:flex;flex-direction:column;gap:4px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#6B6B6B;}
+  .au-filters input, .au-filters select{font-family:inherit;font-size:13.5px;padding:7px 9px;border:1px solid #D9D6D0;border-radius:6px;background:#fff;text-transform:none;letter-spacing:0;color:#2B2B2B;font-weight:400;}
+  .au-filters input[type=search]{min-width:200px;}
+  .au-btn{font-family:inherit;font-size:13px;font-weight:700;padding:8px 14px;border-radius:6px;border:1px solid #D9D6D0;background:#fff;cursor:pointer;color:#2B2B2B;}
+  .au-btn.primary{background:#B5655E;border-color:#B5655E;color:#fff;}
+  .au-btn:disabled{opacity:.5;cursor:default;}
+  .au-note{font-size:12.5px;color:#6B6B6B;margin:0 0 12px;}
+  .au-table{width:100%;border-collapse:collapse;font-size:13px;background:#fff;}
+  .au-table th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#6B6B6B;padding:8px 10px;border-bottom:2px solid #E8E5E0;white-space:nowrap;}
+  .au-table td{padding:9px 10px;border-bottom:1px solid #EEEBE6;vertical-align:top;}
+  .au-when{white-space:nowrap;color:#4A4A4A;}
+  .au-who b{display:block;font-weight:600;}
+  .au-who span{font-size:11.5px;color:#6B6B6B;}
+  .au-act{display:inline-block;white-space:nowrap;font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;padding:2px 7px;border-radius:10px;margin-right:6px;background:#EEF0F3;color:#4A5563;}
+  .au-act.create{background:#E4F3E8;color:#2F7A4F;} .au-act.update{background:#E8F0FA;color:#2F5D8A;}
+  .au-act.delete, .au-act.cancel, .au-act.sign_in_failed{background:#FBE9E7;color:#A23B2E;}
+  .au-act.payment{background:#FFF4CC;color:#7A5A00;}
+  .au-act.print{background:#F1ECF8;color:#5B3E8A;}
+  .au-details{margin:6px 0 0;padding:0;list-style:none;font-size:12px;color:#4A4A4A;}
+  .au-details li{margin:2px 0;}
+  .au-details .old{color:#A23B2E;text-decoration:line-through;}
+  .au-details .new{color:#2F7A4F;}
+  .au-more{display:block;font-size:12px;color:#9C4A45;background:none;border:none;padding:0;cursor:pointer;text-decoration:underline;margin-top:4px;font-family:inherit;text-align:left;}
+  .au-pager{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px;font-size:12.5px;color:#6B6B6B;flex-wrap:wrap;}
+  .au-empty{padding:28px;text-align:center;color:#6B6B6B;font-size:13.5px;}
+  @media (max-width: 760px){
+    .au-table thead{display:none;}
+    .au-table, .au-table tbody, .au-table tr, .au-table td{display:block !important;width:100% !important;box-sizing:border-box;}
+    .au-table tr{border:1px solid #E8E5E0;border-radius:8px;margin-bottom:10px;padding:6px 4px;background:#fff;}
+    .au-table td{border:none !important;padding:4px 10px !important;text-align:left !important;}
+    .au-table td::before{content:none !important;display:none !important;}
+    .au-table td *{text-align:left !important;}
+    .au-who b, .au-who span{display:block;}
+    .au-filters input[type=search]{min-width:0;width:100%;}
+  }
 </style>
 </head>
 <body>
@@ -139,6 +177,7 @@
     <button class="tab-btn" id="tabBtnUnits" onclick="switchTab('units')">Manage Units</button>
     <button class="tab-btn" id="tabBtnPermits" onclick="switchTab('permits')">Permit Manager</button>
     <button class="tab-btn" id="tabBtnVehicles" onclick="switchTab('vehicles')">Service Vehicles</button>
+    <button class="tab-btn" id="tabBtnAudit" onclick="switchTab('audit')" style="display:none;">Audit Log</button>
   </div>
 
   <!-- ---------- Manage Team (Admin only) ---------- -->
@@ -182,6 +221,31 @@
       <thead><tr><th>Pass Type</th><th>Plate</th><th>Author</th><th>Guest</th><th>Email</th><th>Unit</th><th>Start</th><th>Expires</th><th>Status</th><th>Actions</th></tr></thead>
       <tbody id="permitsBody"></tbody>
     </table>
+  </div>
+
+  <div class="tab-panel" id="panelAudit">
+      <p class="au-note">Every change in STRPark is recorded here with who made it and when (shown in your local time). Entries can't be edited or deleted.</p>
+      <div class="au-filters">
+        <label>From<input type="date" id="au_from"></label>
+        <label>To<input type="date" id="au_to"></label>
+        <label>Action<select id="au_action">
+          <option value="">All actions</option>
+          <option value="create">Created</option>
+          <option value="update">Changed</option>
+          <option value="delete">Deleted</option>
+          <option value="cancel">Cancelled / voided</option>
+          <option value="print">Printed</option>
+          <option value="payment">Payments</option>
+          <option value="sign_in">Sign-ins</option>
+          <option value="sign_in_failed">Failed sign-ins</option>
+          <option value="account">Passwords &amp; invitations</option>
+        </select></label>
+        <label>Search<input type="search" id="au_q" placeholder="Name, Unit, plate, permit #..."></label>
+        <button type="button" class="au-btn primary" onclick="auSearch()">Search</button>
+        <button type="button" class="au-btn" id="au_csvBtn" onclick="auDownload()">Download CSV</button>
+      </div>
+      <div id="au_list"></div>
+      <div class="au-pager" id="au_pager"></div>
   </div>
 
   <div class="tab-panel" id="panelVehicles">
@@ -424,6 +488,7 @@ async function bootstrap(){
   document.getElementById('tabBtnTeam').style.display = isAdmin ? 'inline-block' : 'none';
   document.getElementById('tabBtnUnits').style.display = isAdmin ? 'inline-block' : 'none';
   document.getElementById('tabBtnVehicles').style.display = isAdmin ? 'inline-block' : 'none';
+  document.getElementById('tabBtnAudit').style.display = isAdmin ? 'inline-block' : 'none';
   document.getElementById('createPermitBtn').style.display = 'inline-block';
   document.getElementById('createOwnerBtn').style.display = isAdmin ? 'inline-block' : 'none';
   // Agent is restricted to printing permits -- everything else (Manage Team,
@@ -446,11 +511,12 @@ async function bootstrap(){
 }
 
 function switchTab(tab){
-  const map = {team: 'Team', units: 'Units', permits: 'Permits', vehicles: 'Vehicles'};
+  const map = {team: 'Team', units: 'Units', permits: 'Permits', vehicles: 'Vehicles', audit: 'Audit'};
   Object.entries(map).forEach(([key, label]) => {
     document.getElementById(`tabBtn${label}`).classList.toggle('active', key === tab);
     document.getElementById(`panel${label}`).classList.toggle('active', key === tab);
   });
+  if(tab === 'audit') auInit();
 }
 
 // ---------- Manage Team ----------
@@ -1072,6 +1138,104 @@ function setBranding(b, showLogo = true){
   if(footLogo) fl.src = footLogo;
   document.getElementById('brandFooterText').textContent = footText || '';
   document.getElementById('brandFooter').style.display = (footLogo || footText) ? 'flex' : 'none';
+}
+
+// ---------- Audit log (shared viewer) ----------
+const AU_PAGE = 100;
+let auOffset = 0, auLast = null;
+const auEsc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const auWhen = iso => { try{ return new Date(iso).toLocaleString([], {month:'short', day:'numeric', year:'numeric', hour:'numeric', minute:'2-digit'}); }catch(e){ return iso; } };
+const auField = k => String(k).replace(/_id$/, '').replace(/_cents$/, ' (cents)').replace(/_/g, ' ');
+const AU_ACTION_LABELS = {create: 'Created', update: 'Changed', delete: 'Deleted', cancel: 'Cancelled', payment: 'Payment',
+  sign_in: 'Sign-in', sign_in_failed: 'Failed sign-in', account: 'Account', print: 'Printed', other: 'Other'};
+// A page can point the viewer at another feed (the Owner Portal uses its Unit's Activity) and hide the Where column.
+const auPath = () => (typeof window.AU_PATH === 'function' ? window.AU_PATH() : '/audit-log');
+const auShowWhere = () => !window.AU_HIDE_WHERE;
+const AU_HIDE = new Set(['id', 'password_hash', 'created_by_user_id', 'print_count', 'last_printed_at']);
+
+function auParams(offset, limit){
+  const p = new URLSearchParams();
+  const v = id => document.getElementById(id).value.trim();
+  if(v('au_from')) p.set('from', v('au_from'));
+  if(v('au_to')) p.set('to', v('au_to'));
+  if(v('au_action')) p.set('action', v('au_action'));
+  if(v('au_q')) p.set('q', v('au_q'));
+  p.set('limit', limit); p.set('offset', offset);
+  return p.toString();
+}
+
+function auDetailItems(d){
+  if(!d) return [];
+  const out = [];
+  Object.entries(d.changes || {}).forEach(([k, [o, n]]) => { if(!AU_HIDE.has(k)) out.push(`<b>${auEsc(auField(k))}:</b> <span class="old">${auEsc(o === null || o === '' ? '(blank)' : o)}</span> &rarr; <span class="new">${auEsc(n === null || n === '' ? '(blank)' : n)}</span>`); });
+  Object.entries(d.values || {}).forEach(([k, v]) => { if(!AU_HIDE.has(k) && v !== null && v !== '') out.push(`<b>${auEsc(auField(k))}:</b> ${auEsc(v)}`); });
+  Object.entries(d.result || {}).forEach(([k, v]) => { if(!AU_HIDE.has(k) && v !== null && v !== '' && k !== 'requires_confirmation') out.push(`<b>${auEsc(auField(k))}:</b> ${auEsc(v)}`); });
+  if(d.removed) out.push('<b>Removed:</b> ' + Object.entries(d.removed).filter(([k, v]) => !AU_HIDE.has(k) && v !== null && v !== '').map(([k, v]) => `${auEsc(auField(k))} ${auEsc(v)}`).join(', '));
+  if(d.email && !out.length) out.push(`<b>email:</b> ${auEsc(d.email)}`);
+  return out;
+}
+
+function auToggle(btn){
+  const list = btn.previousElementSibling;
+  const open = list.style.display !== 'none';
+  list.style.display = open ? 'none' : 'block';
+  btn.textContent = open ? btn.dataset.closed : 'Hide details';
+}
+
+function auRender(data){
+  const el = document.getElementById('au_list');
+  if(!data.entries.length){ el.innerHTML = '<div class="au-empty">No entries match.</div>'; document.getElementById('au_pager').innerHTML = ''; return; }
+  el.innerHTML = `<table class="au-table"><thead><tr><th>When</th><th>Who</th><th>What</th>${auShowWhere() ? '<th>Where</th>' : ''}</tr></thead><tbody>` +
+    data.entries.map(e => {
+      const items = auDetailItems(e.details);
+      const label = `Show ${items.length} detail${items.length === 1 ? '' : 's'}`;
+      const det = items.length ? `<ul class="au-details" style="display:none;">${items.map(i => `<li>${i}</li>`).join('')}</ul><button type="button" class="au-more" data-closed="${label}" onclick="auToggle(this)">${label}</button>` : '';
+      return `<tr>
+        <td class="au-when">${auEsc(auWhen(e.at))}</td>
+        <td class="au-who"><b>${auEsc(e.user_name || e.user_email || 'Unknown')}</b><span>${auEsc(e.user_role_label || '')}${e.user_email && e.user_name ? ' &middot; ' + auEsc(e.user_email) : ''}</span></td>
+        <td><span class="au-act ${auEsc(e.action)}">${auEsc(AU_ACTION_LABELS[e.action] || e.action)}</span>${auEsc(e.summary)}${det}</td>
+        ${auShowWhere() ? `<td>${auEsc(e.instance_name || e.company_name || '')}</td>` : ''}
+      </tr>`;
+    }).join('') + '</tbody></table>';
+  const from = data.offset + 1, to = data.offset + data.entries.length;
+  document.getElementById('au_pager').innerHTML = `<span>Showing ${from.toLocaleString()}&ndash;${to.toLocaleString()} of ${data.total.toLocaleString()}</span>
+    <span><button type="button" class="au-btn" ${data.offset ? '' : 'disabled'} onclick="auPage(-1)">Newer</button>
+    <button type="button" class="au-btn" ${data.has_more ? '' : 'disabled'} onclick="auPage(1)">Older</button></span>`;
+}
+
+async function auLoad(){
+  const el = document.getElementById('au_list');
+  el.innerHTML = '<div class="au-empty">Loading&hellip;</div>';
+  try{
+    auLast = await api('GET', `${auPath()}?${auParams(auOffset, AU_PAGE)}`);
+    auRender(auLast);
+  }catch(e){ el.innerHTML = `<div class="au-empty">${auEsc(e.message)}</div>`; }
+}
+function auSearch(){ auOffset = 0; auLoad(); }
+function auPage(dir){ auOffset = Math.max(0, auOffset + dir * AU_PAGE); auLoad(); }
+async function auInit(){ auOffset = 0; await auLoad(); }
+
+async function auDownload(){
+  const btn = document.getElementById('au_csvBtn');
+  btn.disabled = true; btn.textContent = 'Preparing...';
+  try{
+    let rows = [], offset = 0, more = true;
+    while(more && rows.length < 10000){
+      const page = await api('GET', `${auPath()}?${auParams(offset, 500)}`);
+      rows = rows.concat(page.entries); offset += page.entries.length; more = page.has_more && page.entries.length > 0;
+    }
+    const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+    const strip = h => h.replace(/<[^>]+>/g, '').replace(/&rarr;/g, '->').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+    const lines = [['When (local time)', 'When (UTC)', 'Who', 'Email', 'Role', 'Action', 'What', 'Where', 'Details'].map(q).join(',')];
+    rows.forEach(e => lines.push([auWhen(e.at), e.at, e.user_name, e.user_email, e.user_role_label, AU_ACTION_LABELS[e.action] || e.action,
+      e.summary, e.instance_name || e.company_name, auDetailItems(e.details).map(strip).join('; ')].map(q).join(',')));
+    const blob = new Blob([lines.join('\r\n')], {type: 'text/csv'});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `strpark-audit-log-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a); a.click(); a.remove();
+  }catch(e){ alert(e.message); }
+  finally{ btn.disabled = false; btn.textContent = 'Download CSV'; }
 }
 </script>
 </body>
