@@ -228,6 +228,7 @@
     .au-who b, .au-who span{display:block;}
     .au-filters input[type=search]{min-width:0;width:100%;}
   }
+  .deact-wrap p{line-height:1.55;}
 </style>
 </head>
 <body>
@@ -241,6 +242,17 @@
     <div class="modal-field"><label for="loginPassword">Password</label><input type="password" id="loginPassword" onkeydown="if(event.key==='Enter')doLogin()"></div>
     <button class="login-btn" id="loginBtn" onclick="doLogin()">Sign In</button>
     <a href="set_password.html?forgot=1&amp;back=community_portal.html" style="display:block;text-align:center;margin-top:12px;font-size:13px;color:#9C4A45;">Forgot password?</a>
+  </div>
+</div>
+
+<div class="wrap" id="deactivatedScreen" style="display:none;">
+  <div class="login-wrap deact-wrap">
+    <h1 id="deactTitle">Community deactivated</h1>
+    <p id="deactText"></p>
+    <div class="modal-error" id="deactError"></div>
+    <button class="login-btn" id="reactivateBtn" onclick="reactivateCommunity()">Reactivate now</button>
+    <button class="modal-btn-secondary" id="deactCardBtn" style="width:100%;margin-top:10px;" onclick="startCardCheckout()">Use a different card</button>
+    <button class="modal-btn-secondary" style="width:100%;margin-top:10px;" onclick="doLogout()">Sign out</button>
   </div>
 </div>
 
@@ -713,6 +725,49 @@ function showScreen(which){
   document.getElementById('loginScreen').style.display = which === 'login' ? 'block' : 'none';
   document.getElementById('loadingScreen').style.display = which === 'loading' ? 'block' : 'none';
   document.getElementById('app').style.display = which === 'app' ? 'block' : 'none';
+  document.getElementById('deactivatedScreen').style.display = which === 'deactivated' ? 'block' : 'none';
+}
+
+// A deactivated community: its admins see only this screen.
+function showDeactivated(){
+  const s = subscription;
+  document.getElementById('deactTitle').textContent = `${s.community_name} is deactivated`;
+  document.getElementById('deactText').innerHTML = `Owners, agencies and patrol can't use STRPark for this community, and no charges are being made.
+    <b>Credit card processing will resume immediately when you reactivate:</b> ${money(s.price_cents)}
+    (${s.billing_cycle === 'annual' ? 'one year' : 'one month'}, ${esc(s.tier ? s.tier.name : '')} plan) will be charged today to the card
+    ${s.card_last4 ? `ending ${esc(s.card_last4)}` : 'on file'}, and everything comes back as it was.`;
+  document.getElementById('deactError').style.display = 'none';
+  showScreen('deactivated');
+}
+
+async function reactivateCommunity(){
+  const btn = document.getElementById('reactivateBtn'); btn.disabled = true;
+  try{
+    subscription = await api('POST', `/communities/${company.id}/reactivate`);
+    await bootstrap();
+  }catch(e){
+    const el = document.getElementById('deactError'); el.textContent = e.message; el.style.display = 'block';
+  }finally{ btn.disabled = false; }
+}
+
+async function deactivateCommunity(){
+  const p = subscription.deactivation_preview;
+  const refund = p.refund_cents ? ` You'll be refunded ${money(p.refund_cents)} for the paid time after that.` : '';
+  const when = p.immediate ? 'right away' : `after ${fmtDate(p.last_active_day)}`;
+  if(!confirm(`Deactivate ${subscription.community_name}?\n\nIt keeps working until ${fmtDate(p.last_active_day)}. ${p.immediate ? '' : 'After that, '}Owners, agencies and patrol won't be able to use STRPark for it, and no more charges will be made.${refund}\n\nYou can reactivate at any time; your card is charged again when you do.`)) return;
+  try{
+    subscription = await api('POST', `/communities/${company.id}/deactivate`);
+    if(subscription.deactivated) return showDeactivated();
+    renderSubscription();
+    alert(`Done. ${subscription.community_name} will be deactivated ${when}.`);
+  }catch(e){ alert(e.message); }
+}
+
+async function keepCommunityActive(){
+  try{
+    subscription = await api('POST', `/communities/${company.id}/deactivate/cancel`);
+    renderSubscription();
+  }catch(e){ alert(e.message); }
 }
 
 async function bootstrap(){
@@ -737,6 +792,12 @@ async function bootstrap(){
   document.getElementById('footCommunity').textContent = instance.name + ' · STRPark';
   document.getElementById('userLabel').textContent = `${currentUser.name} · Community Admin`;
   document.title = `Community Portal — ${instance.name}`;
+  subscription = await api('GET', `/communities/${company.id}/subscription`);
+  if(subscription.deactivated){
+    const params = new URLSearchParams(location.search);
+    if(params.get('payment')) history.replaceState(null, '', location.pathname);
+    return showDeactivated();
+  }
   showScreen('app');
   await Promise.all([loadSubscription(), loadFees(), loadLots(), loadParties(), loadVehicles(), loadSettings(), loadImportData()]);
   applyBranding();
@@ -767,6 +828,11 @@ function renderSubscription(){
     cls = 'bad'; msg = `<b>New permits are paused</b> because your STRPark subscription is past due. Existing permits and patrols keep working. Pay ${money(s.amount_due_cents)} to resume.`; btnLabel = 'Update card & pay';
   }
   bannerAction = startCardCheckout;
+  if(s.deactivation_scheduled){
+    bannerAction = keepCommunityActive;
+    cls = 'info'; btnLabel = 'Keep it active';
+    msg = `<b>${esc(s.community_name)} will be deactivated after ${fmtDate(s.deactivation_preview_last_day || s.deactivate_last_day)}.</b> Everything keeps working until then.`;
+  }
   if(!s.email_confirmed && ['trialing', 'active'].includes(s.status)){
     // Community sign-up: confirm the admin's email within 7 days.
     bannerAction = resendConfirmation; btnLabel = 'Resend email';
@@ -800,17 +866,23 @@ function renderSubscriptionDetails(){
     <div class="k">Plan</div><div>${esc(tier.name || '—')} (${range}) &middot; you have ${s.unit_count} Unit${s.unit_count === 1 ? '' : 's'}</div>
     <div class="k">Price</div><div>${money(s.monthly_price_cents)} per month, or ${money(s.annual_price_cents)} per year (save ${s.annual_discount_percent}%)</div>
     <div class="k">Billing</div><div>${s.billing_cycle === 'annual' ? 'Annual' : 'Monthly'}</div>
-    <div class="k">Next charge</div><div>${s.next_billing_date ? `${money(s.price_cents)} on ${fmtDate(s.next_billing_date)}` : '—'}</div>
+    <div class="k">Next charge</div><div>${s.deactivation_scheduled ? 'None (the community is being deactivated)' : (s.next_billing_date ? `${money(s.price_cents)} on ${fmtDate(s.next_billing_date)}` : '—')}</div>
     <div class="k">Card</div><div>${s.card_last4 ? `&bull;&bull;&bull;&bull; ${s.card_last4} <span class="pill pill-gray">SIMULATED</span>` : 'None saved'}</div>`;
   const other = s.billing_cycle === 'annual' ? 'monthly' : 'annual';
+  if(s.deactivation_scheduled){
+    document.getElementById('subDetails').insertAdjacentHTML('beforeend', `<div class="k">Deactivation</div><div><span class="pill pill-warn">Scheduled</span>
+      Active through ${fmtDate(s.deactivate_last_day)}${s.refund_cents ? `; ${money(s.refund_cents)} will be refunded then` : ''}</div>`);
+  }
   document.getElementById('subActions').innerHTML = `
     <button class="modal-btn-primary" onclick="startCardCheckout()">${s.amount_due_cents ? `Pay ${money(s.amount_due_cents)}` : (s.card_last4 ? 'Replace card' : 'Add card')}</button>
-    <button class="modal-btn-secondary" onclick="switchCycle('${other}')">Switch to ${other} billing</button>`;
+    <button class="modal-btn-secondary" onclick="switchCycle('${other}')">Switch to ${other} billing</button>
+    ${s.deactivation_scheduled ? '<button class="modal-btn-secondary" onclick="keepCommunityActive()">Keep community active</button>'
+      : (s.status !== 'incomplete' ? '<button class="modal-btn-danger" style="margin-right:0;" onclick="deactivateCommunity()">Deactivate community</button>' : '')}`;
   const inv = s.invoices || [];
   document.getElementById('invoicesBody').innerHTML = inv.length ? inv.map(i => `
     <tr><td>${fmtDate(i.billing_date)}</td><td>${fmtDate(i.billing_date)} &ndash; ${fmtDate(i.period_end)}</td><td>${esc(i.tier_name)}</td>
       <td>${i.unit_count}</td><td class="money">${money(i.amount_cents)}</td>
-      <td>${i.status === 'paid' ? '<span class="pill pill-ok">Paid</span>' : '<span class="pill pill-bad">Failed</span>'}</td></tr>`).join('')
+      <td>${i.amount_cents < 0 ? '<span class="pill pill-info">Refunded</span>' : (i.status === 'paid' ? '<span class="pill pill-ok">Paid</span>' : '<span class="pill pill-bad">Failed</span>')}</td></tr>`).join('')
     : `<tr class="empty-row"><td colspan="6">No charges yet.</td></tr>`;
 }
 
@@ -1511,6 +1583,8 @@ document.getElementById('unitsFileInput').addEventListener('change', (e)=>{
     validateAndPreviewUnits(rows);
   };
   reader.readAsText(file);
+  // Clear the chooser so picking the same (edited) file again is read again.
+  e.target.value = '';
 });
 
 function validateAndPreviewUnits(rows){
@@ -1658,9 +1732,16 @@ document.getElementById('ownersFileInput').addEventListener('change', (e)=>{
     validateAndPreviewOwners(rows);
   };
   reader.readAsText(file);
+  // Clear the chooser so picking the same (edited) file again is read again.
+  e.target.value = '';
 });
 
 async function validateAndPreviewOwners(rows){
+  // Always check against the Units on file right now (they may have just been imported).
+  try{ currentUnits = await api('GET', `/instances/${imp_selectedInstance.id}/units`); }catch(e){}
+  // Match Unit IDs ignoring case, spaces and a spreadsheet's trailing ".0".
+  const unitKey = v => String(v == null ? '' : v).trim().replace(/\.0+$/, '').toLowerCase();
+  const unitByKey = new Map(currentUnits.map(u => [unitKey(u.unit_code), u.unit_code]));
   const knownUnitIds = currentUnits.map(u=>u.unit_code);
 
   const validated = rows.map(row=>{
@@ -1668,7 +1749,8 @@ async function validateAndPreviewOwners(rows){
     const last = findCol(row, 'Last name');
     const email = findCol(row, 'Email');
     const phone = findCol(row, 'Phone');
-    const unit = findCol(row, 'Unit');
+    const unitRaw = findCol(row, 'Unit');
+    const unit = unitByKey.get(unitKey(unitRaw)) || unitRaw;
     const errors = [];
     if(!first) errors.push('Missing First name');
     if(!last) errors.push('Missing Last name');
@@ -1676,7 +1758,9 @@ async function validateAndPreviewOwners(rows){
     else if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.push('Invalid Email format');
     if(!phone) errors.push('Missing Phone');
     if(!unit) errors.push('Missing Unit');
-    else if(!knownUnitIds.includes(unit)) errors.push(`Unit "${unit}" not found in this Instance's Units`);
+    else if(!knownUnitIds.includes(unit)) errors.push(currentUnits.length
+      ? `Unit "${unit}" not found in ${imp_selectedInstance.name}'s Units`
+      : `Unit "${unit}" not found: ${imp_selectedInstance.name} has no Units yet. Import Units first.`);
     return {first, last, email, phone, unit, errors};
   });
 

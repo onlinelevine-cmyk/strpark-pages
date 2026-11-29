@@ -2067,19 +2067,25 @@ function renderPlans(){
   document.getElementById('planDiscount').value = planData.annual_discount_percent;
   document.getElementById('planTrial').value = planData.trial_days;
   document.getElementById('planGrace').value = planData.grace_days;
-  const label = {incomplete: 'No card yet', trialing: 'Free trial', active: 'Active', past_due: 'Past due', restricted: 'Restricted'};
-  const cls = {incomplete: 'yn-no', trialing: 'yn-yes', active: 'yn-yes', past_due: 'yn-no', restricted: 'yn-no'};
+  const label = {incomplete: 'No card yet', trialing: 'Free trial', active: 'Active', past_due: 'Past due', restricted: 'Restricted', deactivated: 'Deactivated'};
+  const cls = {incomplete: 'yn-no', trialing: 'yn-yes', active: 'yn-yes', past_due: 'yn-no', restricted: 'yn-no', deactivated: 'yn-no'};
   document.getElementById('communitiesBody').innerHTML = communities.length ? communities.map(c => `
     <tr><td class="name-cell">${c.community_name}</td><td>${c.contact_email}</td><td>${c.tier ? c.tier.name : '&mdash;'}</td><td>${c.unit_count}</td>
       <td>${c.billing_cycle === 'annual' ? 'Annual' : 'Monthly'}</td>
-      <td><span class="yn-pill ${cls[c.status]}">${label[c.status] || c.status}</span>${c.restrict_on ? `<div class="sub" style="font-size:11px;">restricts ${c.restrict_on}</div>` : ''}</td>
+      <td><span class="yn-pill ${cls[c.deactivated ? 'deactivated' : c.status]}">${label[c.deactivated ? 'deactivated' : c.status] || c.status}</span>${c.restrict_on ? `<div class="sub" style="font-size:11px;">restricts ${c.restrict_on}</div>` : ''}${c.deactivation_scheduled ? `<div class="sub" style="font-size:11px;">deactivates after ${c.deactivate_last_day}</div>` : ''}</td>
       <td>${c.next_billing_date ? `${moneyC(c.price_cents)} on ${c.next_billing_date}` : '&mdash;'}</td>
       <td class="row-actions">
         <button class="edit-btn" onclick="simulateBilling(${c.company_id}, 'renew')">Renew</button>
         <button class="edit-btn" onclick="simulateBilling(${c.company_id}, 'fail')">Fail</button>
         <button class="edit-btn" onclick="simulateBilling(${c.company_id}, 'end_grace')">End grace</button>
+        ${c.deactivation_scheduled ? `<button class="edit-btn" onclick="deactivateNow(${c.company_id})">Deactivate now</button>` : ''}
       </td></tr>`).join('')
     : `<tr><td colspan="8" style="text-align:center;color:var(--gray-mid);padding:20px;">No communities have signed up yet.</td></tr>`;
+}
+
+async function deactivateNow(companyId){
+  if(!confirm('Test button: skip ahead to the scheduled deactivation date for this community?')) return;
+  try{ await api('POST', `/communities/${companyId}/deactivate/now`); await loadPlans(); }catch(e){ alert(e.message); }
 }
 
 function openTierModal(id){
@@ -4375,6 +4381,8 @@ document.getElementById('unitsFileInput').addEventListener('change', (e)=>{
     validateAndPreviewUnits(rows);
   };
   reader.readAsText(file);
+  // Clear the chooser so picking the same (edited) file again is read again.
+  e.target.value = '';
 });
 
 function validateAndPreviewUnits(rows){
@@ -4522,9 +4530,16 @@ document.getElementById('ownersFileInput').addEventListener('change', (e)=>{
     validateAndPreviewOwners(rows);
   };
   reader.readAsText(file);
+  // Clear the chooser so picking the same (edited) file again is read again.
+  e.target.value = '';
 });
 
 async function validateAndPreviewOwners(rows){
+  // Always check against the Units on file right now (they may have just been imported).
+  try{ currentUnits = await api('GET', `/instances/${imp_selectedInstance.id}/units`); }catch(e){}
+  // Match Unit IDs ignoring case, spaces and a spreadsheet's trailing ".0".
+  const unitKey = v => String(v == null ? '' : v).trim().replace(/\.0+$/, '').toLowerCase();
+  const unitByKey = new Map(currentUnits.map(u => [unitKey(u.unit_code), u.unit_code]));
   const knownUnitIds = currentUnits.map(u=>u.unit_code);
 
   const validated = rows.map(row=>{
@@ -4532,7 +4547,8 @@ async function validateAndPreviewOwners(rows){
     const last = findCol(row, 'Last name');
     const email = findCol(row, 'Email');
     const phone = findCol(row, 'Phone');
-    const unit = findCol(row, 'Unit');
+    const unitRaw = findCol(row, 'Unit');
+    const unit = unitByKey.get(unitKey(unitRaw)) || unitRaw;
     const errors = [];
     if(!first) errors.push('Missing First name');
     if(!last) errors.push('Missing Last name');
@@ -4540,7 +4556,9 @@ async function validateAndPreviewOwners(rows){
     else if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.push('Invalid Email format');
     if(!phone) errors.push('Missing Phone');
     if(!unit) errors.push('Missing Unit');
-    else if(!knownUnitIds.includes(unit)) errors.push(`Unit "${unit}" not found in this Instance's Units`);
+    else if(!knownUnitIds.includes(unit)) errors.push(currentUnits.length
+      ? `Unit "${unit}" not found in ${imp_selectedInstance.name}'s Units`
+      : `Unit "${unit}" not found: ${imp_selectedInstance.name} has no Units yet. Import Units first.`);
     return {first, last, email, phone, unit, errors};
   });
 
